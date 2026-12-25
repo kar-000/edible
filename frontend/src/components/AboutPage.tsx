@@ -75,8 +75,9 @@ export function AboutPage() {
         <p>
           When you share your location, we check whether the identified species is documented
           in your Texas county using USDA PLANTS distribution data. If the species has no
-          confirmed records in your county, the confidence score is multiplied by 0.5× before
-          the 75% floor check — this means an 80% match becomes 40% and is rejected.
+          confirmed records in your county, we show a warning and halve the odds of an edible
+          match before the 75% floor check — an 80% match drops to 67% and is rejected, while
+          a 95% match drops to 90% and is still shown. Toxic matches are never reduced.
         </p>
         <p>
           This is a <em>down-ranking</em>, not a hard block. A species outside its typical

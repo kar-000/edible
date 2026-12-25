@@ -20,6 +20,7 @@ from typing import Callable, Optional
 import torch
 import torch.nn.functional as F
 from PIL import Image as PILImage
+from PIL import ImageOps
 
 from edible.data.geocoding import NominatimGeocoder
 from edible.data.pipeline import (
@@ -34,7 +35,34 @@ from edible.data.range_check import CountyRangeChecker
 from edible.data.schemas import Edibility, LookAlikeDatabase, SpeciesDatabase
 
 DEFAULT_CONFIDENCE_FLOOR = 0.75
-DEFAULT_LOCATION_PENALTY = 0.5  # multiply confidence by this when species is out of range
+DEFAULT_LOCATION_PENALTY = 0.5  # odds multiplier when an edible species is out of range
+
+
+def _upright_rgb(image: PILImage.Image) -> PILImage.Image:
+    """
+    Return *image* as RGB with its EXIF orientation applied.
+
+    Phones often store portrait photos sideways plus an orientation tag.
+    Unreadable EXIF is ignored: the photo is still usable as stored.
+    """
+    try:
+        image = ImageOps.exif_transpose(image)
+    except Exception:
+        pass
+    return image.convert("RGB")
+
+
+def _apply_location_prior(confidence: float, weight: float) -> float:
+    """
+    Down-weight *confidence* by scaling its odds by *weight*.
+
+    Scaling the odds rather than the probability means range data can only
+    tip borderline predictions: at weight 0.5, 0.80 → 0.67 but 0.99 → 0.98.
+    Multiplying the probability instead caps it at *weight*, which rejects
+    every out-of-range species whenever weight < confidence floor.
+    """
+    denominator = weight * confidence + (1.0 - confidence)
+    return weight * confidence / denominator if denominator > 0 else 0.0
 
 
 class InferencePipeline:
@@ -75,9 +103,10 @@ class InferencePipeline:
         Optional static county-level presence checker.
         If None, location re-ranking is skipped.
     location_penalty:
-        Confidence multiplier applied when the predicted species is not
-        recorded in the user's county.  Default 0.5 (halves confidence,
-        which typically pushes borderline predictions below threshold).
+        Odds multiplier applied when a predicted *non-toxic* species is not
+        recorded in the user's county.  Default 0.5 (halves the odds, so a
+        prediction needs ~0.86 raw confidence to clear the 0.75 floor).
+        Toxic predictions are flagged but never penalised.
     """
 
     def __init__(
@@ -131,11 +160,11 @@ class InferencePipeline:
             Optional GPS coordinates.  When both are provided and a
             ``geocoder`` + ``county_range_checker`` are wired in, the
             predicted species is checked against county-level range data.
-            If it is not recorded in that county, confidence is multiplied
-            by ``location_penalty`` (default 0.5), which typically pushes
-            borderline predictions below the Layer 2 threshold.
+            If it is not recorded in that county the result is flagged, and
+            for non-toxic species the odds are scaled by ``location_penalty``
+            so that borderline predictions fall below the Layer 2 threshold.
         """
-        rgb = image.convert("RGB")
+        rgb = _upright_rgb(image)
 
         # Layer 1: plant gate
         plant_tensor = self.plant_gate_transform(rgb)
@@ -167,7 +196,10 @@ class InferencePipeline:
         clf_tensor = self.classifier_transform(rgb)
         top_species_id, scaled_conf, top_edibility = self._classify(clf_tensor)
 
-        # Location re-ranking: soft confidence penalty for out-of-range species.
+        # Location prior: down-weight, never suppress, out-of-range species.
+        # County range data has large gaps, so absence is weak evidence.
+        # Toxic predictions keep their confidence: a missing county record must
+        # not turn a "TOXIC" verdict into "not sure".
         # Fail-safe: any geocoding error → skip penalty (never reject valid input).
         is_out_of_range = False
         if (
@@ -183,8 +215,11 @@ class InferencePipeline:
                         top_species_id, geo.county, geo.state_code
                     )
                     if in_range is False:
-                        scaled_conf *= self.location_penalty
                         is_out_of_range = True
+                        if top_edibility != Edibility.TOXIC:
+                            scaled_conf = _apply_location_prior(
+                                scaled_conf, self.location_penalty
+                            )
             except Exception:
                 pass  # geocoding failure → no penalty
 

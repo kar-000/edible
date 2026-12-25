@@ -100,6 +100,111 @@
       ],
       "source": "Texas AgriLife Extension; USDA PLANTS; Lady Bird Johnson Wildflower Center",
       "poison_control": "1-800-222-1222"
+    },
+    {
+      "id": "agarita_yaupon_fruiting",
+      "edible_species_id": "mahonia_trifoliolata",
+      "lookalike_species_id": "ilex_vomitoria",
+      "edible_common": "Agarita",
+      "lookalike_common": "Yaupon Holly",
+      "confusion_stage": "fruiting",
+      "severity": "high",
+      "warning_message": "YAUPON WARNING: Yaupon holly berries are toxic and are also small and bright red. Do not eat red berries unless the leaves are stiff, spiny, and in groups of three.",
+      "distinguishing_features": [
+        "LEAVES: Agarita leaves are in groups of three stiff leaflets with sharp spiny lobes. Yaupon has small, single oval leaves with shallow rounded teeth and no spines.",
+        "SEASON: Agarita berries ripen in spring (April-June). Yaupon berries ripen in fall and persist through winter.",
+        "FLOWERS: Agarita has yellow flowers in late winter to early spring. Yaupon flowers are small and white."
+      ],
+      "source": "Observed model confusion (docs/training_log.md); features summarised from data/species.json. Pending expert botanical review",
+      "poison_control": "1-800-222-1222"
+    },
+    {
+      "id": "agarita_chinaberry_fruiting",
+      "edible_species_id": "mahonia_trifoliolata",
+      "lookalike_species_id": "melia_azedarach",
+      "edible_common": "Agarita",
+      "lookalike_common": "Chinaberry",
+      "confusion_stage": "fruiting",
+      "severity": "high",
+      "warning_message": "CHINABERRY WARNING: Chinaberry fruit is toxic and can be fatal, especially to children. Do not eat berries from a tree with large feathery leaves.",
+      "distinguishing_features": [
+        "LEAVES: Agarita leaves are in groups of three stiff, spiny leaflets. Chinaberry leaves are large, feathery, and divided at least twice, with no spines.",
+        "BERRY COLOR: Ripe agarita berries are bright red. Ripe chinaberry fruit is yellow-tan and wrinkles with age.",
+        "PLANT FORM: Agarita is an evergreen shrub 3-6 feet tall. Chinaberry is a medium to large tree that drops its leaves."
+      ],
+      "source": "Observed model confusion (docs/training_log.md); features summarised from data/species.json. Pending expert botanical review",
+      "poison_control": "1-800-222-1222"
+    },
+    {
+      "id": "dewberry_yaupon_fruiting",
+      "edible_species_id": "rubus_trivialis",
+      "lookalike_species_id": "ilex_vomitoria",
+      "edible_common": "Dewberry",
+      "lookalike_common": "Yaupon Holly",
+      "confusion_stage": "fruiting",
+      "severity": "medium",
+      "warning_message": "YAUPON WARNING: Yaupon holly berries are toxic. A ripe dewberry is black and made of many tiny beads; do not eat smooth, single red berries.",
+      "distinguishing_features": [
+        "BERRY STRUCTURE: A dewberry is a cluster of tiny beads, like a blackberry. Yaupon berries are smooth, single, and round.",
+        "BERRY COLOR: Dewberries turn from red to black when ripe. Ripe yaupon berries stay bright red.",
+        "PLANT FORM: Dewberry is a low, trailing cane with thorns. Yaupon is an upright evergreen shrub or small tree without thorns.",
+        "LEAVES: Dewberry has compound leaves with 3-5 leaflets. Yaupon has small, single oval leaves."
+      ],
+      "source": "Observed model confusion (docs/training_log.md); features summarised from data/species.json. Pending expert botanical review",
+      "poison_control": "1-800-222-1222"
+    },
+    {
+      "id": "elderberry_chinaberry_fruiting",
+      "edible_species_id": "sambucus_canadensis",
+      "lookalike_species_id": "melia_azedarach",
+      "edible_common": "American Elderberry",
+      "lookalike_common": "Chinaberry",
+      "confusion_stage": "fruiting",
+      "severity": "high",
+      "warning_message": "CHINABERRY WARNING: Chinaberry fruit is toxic and can be fatal, especially to children. Do not eat yellow, tan, or green berries from an elderberry-like plant.",
+      "distinguishing_features": [
+        "BERRY COLOR: Ripe elderberries are dark purple to black. Ripe chinaberry fruit is yellow-tan.",
+        "BERRY CLUSTER SHAPE: Elderberries are tiny and sit in dense, flat-topped clusters. Chinaberry fruit is larger and hangs in loose, drooping clusters.",
+        "LEAVES: Elderberry leaves are divided once, into 5-11 leaflets. Chinaberry leaves are divided at least twice and look feathery.",
+        "BRANCHING: Elderberry leaves grow in opposite pairs. Chinaberry leaves alternate along the branch."
+      ],
+      "source": "Observed model confusion (docs/training_log.md); features summarised from data/species.json. Pending expert botanical review",
+      "poison_control": "1-800-222-1222"
+    },
+    {
+      "id": "elderberry_nightshade_fruiting",
+      "edible_species_id": "sambucus_canadensis",
+      "lookalike_species_id": "solanum_nigrum",
+      "edible_common": "American Elderberry",
+      "lookalike_common": "Black Nightshade",
+      "confusion_stage": "fruiting",
+      "severity": "high",
+      "warning_message": "NIGHTSHADE WARNING: Black nightshade berries are toxic, especially when unripe, and are also small and black. Do not eat berries from a soft-stemmed plant with undivided leaves.",
+      "distinguishing_features": [
+        "LEAVES: Elderberry has compound leaves with 5-11 leaflets. Nightshade has simple, undivided leaves.",
+        "STEMS: Elderberry is a woody shrub with gray-brown bark. Nightshade is a soft-stemmed herbaceous plant.",
+        "BERRY CLUSTER SHAPE: Elderberries form large, dense, flat-topped clusters. Nightshade berries hang in small clusters of a few berries."
+      ],
+      "source": "Observed model confusion (docs/training_log.md); features summarised from data/species.json. Pending expert botanical review",
+      "poison_control": "1-800-222-1222"
+    },
+    {
+      "id": "beautyberry_nightshade_fruiting",
+      "edible_species_id": "callicarpa_americana",
+      "lookalike_species_id": "solanum_nigrum",
+      "edible_common": "Beautyberry",
+      "lookalike_common": "Black Nightshade",
+      "confusion_stage": "fruiting",
+      "severity": "medium",
+      "warning_message": "NIGHTSHADE WARNING: Black nightshade berries are toxic, especially when unripe. Do not eat the berries unless they are vivid magenta-purple and tightly encircle the stem.",
+      "distinguishing_features": [
+        "BERRY ARRANGEMENT: Beautyberry fruit forms tight whorls that ENCIRCLE THE STEM at the leaf nodes. Nightshade berries hang in small, loose clusters.",
+        "BERRY COLOR: Beautyberry is vivid magenta-purple. Ripe nightshade berries are black.",
+        "LEAVES: Beautyberry leaves grow in opposite pairs and are large and slightly fuzzy. Nightshade leaves alternate along the stem.",
+        "PLANT FORM: Beautyberry is a woody shrub 3-8 feet tall. Nightshade is a smaller soft-stemmed plant."
+      ],
+      "source": "Observed model confusion (docs/training_log.md); features summarised from data/species.json. Pending expert botanical review",
+      "poison_control": "1-800-222-1222"
     }
   ]
 }

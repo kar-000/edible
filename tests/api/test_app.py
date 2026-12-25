@@ -19,7 +19,11 @@ from fastapi.testclient import TestClient
 from PIL import Image as PILImage
 
 from edible.api.app import app, get_pipeline
-from edible.api.inference import DEFAULT_LOCATION_PENALTY, InferencePipeline
+from edible.api.inference import (
+    DEFAULT_LOCATION_PENALTY,
+    InferencePipeline,
+    _apply_location_prior,
+)
 from edible.data.geocoding import GeoResult
 from edible.data.pipeline import (
     FruitGateResult,
@@ -570,35 +574,77 @@ class TestLocationReranking:
         result = pipeline.run(PILImage.new("RGB", (64, 64)), lat=30.27, lon=-97.74)
         assert result.is_out_of_range
 
-    def test_out_of_range_reduces_confidence(self, tmp_path, species_db, empty_lookalike_db):
-        checker = self._range_checker(tmp_path, self._TOP_SPECIES, ["Harris"])
-        pipeline_no_loc = _make_pipeline(species_db, empty_lookalike_db)
-        pipeline_with_loc = _make_pipeline(
-            species_db, empty_lookalike_db,
-            geocoder=_StubGeocoder("Travis"),
-            county_range_checker=checker,
-            location_penalty=0.5,
-        )
-        result_no = pipeline_no_loc.run(PILImage.new("RGB", (64, 64)), lat=30.27, lon=-97.74)
-        result_with = pipeline_with_loc.run(PILImage.new("RGB", (64, 64)), lat=30.27, lon=-97.74)
-        if result_no.accepted and result_with.accepted:
-            assert result_with.confidence < result_no.confidence
+    @staticmethod
+    def _set_confidence(pipeline: InferencePipeline, idx: int, confidence: float) -> None:
+        """Make the stub classifier return exactly *confidence* for class *idx*."""
+        probs = torch.full((1, len(pipeline.species_ids)), 1.0 - confidence)
+        probs[0, idx] = confidence
+        pipeline.classifier.forward = lambda _: probs.log()
 
-    def test_out_of_range_penalty_pushes_below_threshold(
+    def _run_out_of_range(
+        self, tmp_path, species_db, lookalike_db, species_id, confidence, penalty=0.5
+    ):
+        idx = sorted(s.id for s in species_db.species).index(species_id)
+        pipeline = _make_pipeline(
+            species_db, lookalike_db,
+            top_class_idx=idx,
+            geocoder=_StubGeocoder("Travis"),
+            county_range_checker=self._range_checker(tmp_path, species_id, ["Harris"]),
+            location_penalty=penalty,
+        )
+        self._set_confidence(pipeline, idx, confidence)
+        return pipeline.run(PILImage.new("RGB", (64, 64)), lat=30.27, lon=-97.74)
+
+    def test_confident_edible_out_of_range_is_not_suppressed(
+        self, tmp_path, species_db, lookalike_db
+    ):
+        result = self._run_out_of_range(
+            tmp_path, species_db, lookalike_db, "rubus_trivialis", 0.99
+        )
+        assert result.accepted
+        assert result.is_out_of_range
+        assert result.confidence == pytest.approx(0.98, abs=0.001)
+        assert result.lookalike_warnings
+
+    @pytest.mark.parametrize("confidence, accepted", [(0.76, False), (0.85, False), (0.87, True)])
+    def test_borderline_edible_out_of_range(
+        self, tmp_path, species_db, empty_lookalike_db, confidence, accepted
+    ):
+        result = self._run_out_of_range(
+            tmp_path, species_db, empty_lookalike_db, "rubus_trivialis", confidence
+        )
+        assert result.accepted is accepted
+        assert result.is_out_of_range
+        if not accepted:
+            assert result.rejection_reason == RejectionReason.LOW_CONFIDENCE
+            assert result.edibility is None
+
+    @pytest.mark.parametrize("confidence", [0.76, 0.99])
+    def test_toxic_out_of_range_keeps_toxic_verdict(
+        self, tmp_path, species_db, empty_lookalike_db, confidence
+    ):
+        """SAFETY: a county data gap must never hide a toxic identification."""
+        result = self._run_out_of_range(
+            tmp_path, species_db, empty_lookalike_db, "melia_azedarach", confidence
+        )
+        assert result.accepted
+        assert result.is_out_of_range
+        assert result.edibility == Edibility.TOXIC
+        assert result.confidence == pytest.approx(confidence, abs=1e-4)
+
+    def test_toxic_below_floor_out_of_range_still_rejected(
         self, tmp_path, species_db, empty_lookalike_db
     ):
-        checker = self._range_checker(tmp_path, self._TOP_SPECIES, ["Harris"])
-        # penalty=0.5 → conf ≈ 0.5; set threshold to 0.6 to trigger rejection
-        pipeline = _make_pipeline(
-            species_db, empty_lookalike_db,
-            geocoder=_StubGeocoder("Travis"),
-            county_range_checker=checker,
-            location_penalty=0.5,
-            per_class_thresholds={"melia_azedarach": 0.6, "rubus_trivialis": 0.6},
+        result = self._run_out_of_range(
+            tmp_path, species_db, empty_lookalike_db, "melia_azedarach", 0.70
         )
-        result = pipeline.run(PILImage.new("RGB", (64, 64)), lat=30.27, lon=-97.74)
         assert not result.accepted
-        assert result.rejection_reason == RejectionReason.LOW_CONFIDENCE
+
+    @pytest.mark.parametrize("weight", [0.0, 0.1, 0.5, 1.0])
+    @pytest.mark.parametrize("confidence", [0.0, 0.5, 0.75, 0.99, 1.0])
+    def test_location_prior_never_raises_confidence(self, confidence, weight):
+        adjusted = _apply_location_prior(confidence, weight)
+        assert 0.0 <= adjusted <= confidence + 1e-9
 
     def test_geocoder_exception_no_penalty(self, tmp_path, species_db, empty_lookalike_db):
         checker = self._range_checker(tmp_path, self._TOP_SPECIES, [])
@@ -643,20 +689,72 @@ class TestLocationReranking:
         assert not result.is_out_of_range
 
     def test_custom_location_penalty_applied(self, tmp_path, species_db, empty_lookalike_db):
-        checker = self._range_checker(tmp_path, self._TOP_SPECIES, ["Harris"])
-        pipeline_light = _make_pipeline(
-            species_db, empty_lookalike_db,
-            geocoder=_StubGeocoder("Travis"),
-            county_range_checker=checker,
-            location_penalty=0.5,
+        light, heavy = (
+            self._run_out_of_range(
+                tmp_path, species_db, empty_lookalike_db, "rubus_trivialis", 0.99, penalty
+            )
+            for penalty in (0.5, 0.1)
         )
-        pipeline_heavy = _make_pipeline(
-            species_db, empty_lookalike_db,
-            geocoder=_StubGeocoder("Travis"),
-            county_range_checker=checker,
-            location_penalty=0.1,
-        )
-        r_light = pipeline_light.run(PILImage.new("RGB", (64, 64)), lat=30.27, lon=-97.74)
-        r_heavy = pipeline_heavy.run(PILImage.new("RGB", (64, 64)), lat=30.27, lon=-97.74)
-        if r_light.accepted and r_heavy.accepted:
-            assert r_heavy.confidence < r_light.confidence
+        assert light.accepted and heavy.accepted
+        assert heavy.confidence < light.confidence
+
+
+# ---------------------------------------------------------------------------
+# EXIF orientation tests
+# ---------------------------------------------------------------------------
+
+class TestExifOrientation:
+    """Phone photos must reach every model the right way up."""
+
+    @staticmethod
+    def _photo(orientation: Optional[int]) -> bytes:
+        img = PILImage.new("RGB", (80, 40), "blue")
+        img.paste("red", (0, 0, 40, 40))  # left half red as stored
+        exif = PILImage.Exif()
+        if orientation is not None:
+            exif[0x0112] = orientation
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", exif=exif)
+        return buf.getvalue()
+
+    @staticmethod
+    def _capture(pipeline: InferencePipeline) -> list[PILImage.Image]:
+        seen: list[PILImage.Image] = []
+
+        def transform(img: PILImage.Image) -> torch.Tensor:
+            seen.append(img)
+            return _identity_transform(img)
+
+        pipeline.plant_gate_transform = transform
+        pipeline.fruit_gate_transform = transform
+        pipeline.classifier_transform = transform
+        return seen
+
+    def test_rotated_upload_is_upright_for_every_model(self, species_db, empty_lookalike_db):
+        pipeline = _make_pipeline(species_db, empty_lookalike_db)
+        seen = self._capture(pipeline)
+        app.dependency_overrides[get_pipeline] = lambda: pipeline
+        try:
+            response = TestClient(app).post(
+                "/identify", files={"image": ("p.jpg", self._photo(6), "image/jpeg")}
+            )
+        finally:
+            app.dependency_overrides.pop(get_pipeline, None)
+        assert response.status_code == 200
+        assert [img.size for img in seen] == [(40, 80)] * 3
+        red, _, blue = seen[0].getpixel((20, 10))  # orientation 6: stored left → top
+        assert red > 200 and blue < 50
+
+    @pytest.mark.parametrize("orientation", [None, 1, 99])
+    def test_unrotated_or_invalid_orientation_left_alone(
+        self, species_db, empty_lookalike_db, orientation
+    ):
+        pipeline = _make_pipeline(species_db, empty_lookalike_db)
+        seen = self._capture(pipeline)
+        pipeline.run(PILImage.open(io.BytesIO(self._photo(orientation))))
+        assert seen[0].size == (80, 40)
+
+    def test_unreadable_exif_does_not_break_identification(self, species_db, empty_lookalike_db):
+        pipeline = _make_pipeline(species_db, empty_lookalike_db)
+        with patch("edible.api.inference.ImageOps.exif_transpose", side_effect=ValueError):
+            assert pipeline.run(PILImage.new("RGB", (64, 64))).accepted

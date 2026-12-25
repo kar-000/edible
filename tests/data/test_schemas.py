@@ -151,6 +151,28 @@ class TestToxicSpeciesSafety:
             "SAFETY FAILURE: Mustang grape must have at least one high-severity look-alike pair"
         )
 
+    @pytest.mark.parametrize("edible_id, toxic_id", [
+        ("mahonia_trifoliolata", "ilex_vomitoria"),
+        ("mahonia_trifoliolata", "melia_azedarach"),
+        ("rubus_trivialis", "ilex_vomitoria"),
+        ("sambucus_canadensis", "melia_azedarach"),
+        ("sambucus_canadensis", "solanum_nigrum"),
+        ("callicarpa_americana", "solanum_nigrum"),
+    ])
+    def test_observed_model_confusions_have_warnings(self, edible_id, toxic_id):
+        """Every named toxic→edible error in docs/training_log.md must surface a warning."""
+        pairs = load_lookalike_db(LOOKALIKES_FILE).get_pairs_for_species(edible_id)
+        assert any(p.lookalike_species_id == toxic_id for p in pairs), (
+            f"SAFETY FAILURE: {toxic_id} has been mistaken for {edible_id} with no warning"
+        )
+
+    def test_lookalike_species_never_marked_edible(self):
+        species = load_species_db(SPECIES_FILE)
+        for pair in load_lookalike_db(LOOKALIKES_FILE).pairs:
+            assert species.get_by_id(pair.edible_species_id).edibility != Edibility.TOXIC
+            lookalike = species.get_by_id(pair.lookalike_species_id)
+            assert lookalike is None or lookalike.edibility == Edibility.TOXIC
+
     def test_all_pairs_have_distinguishing_features(self):
         db = load_lookalike_db(LOOKALIKES_FILE)
         for pair in db.pairs:
